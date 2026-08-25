@@ -1,0 +1,49 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Pobranie kodu repozytorium
+        uses: actions/checkout@v4
+
+      - name: Konfiguracja Node.js (Node 22 dla Capacitor CLI)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Konfiguracja Środowiska Java (JDK 21)
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Instalacja wymuszonej wersji Gradle 8.13
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.13'
+
+      - name: Instalacja zależności npm i budowanie webowe
+        run: |
+          npm ci || npm install
+          npm run build --if-present
+
+      - name: Synchronizacja Capacitor z Androidem
+        run: |
+          npx cap sync android
+
+      - name: Budowanie APK (Debug)
+        working-directory: ./android
+        run: gradle assembleDebug
+
+      - name: Zapisanie pliku APK jako Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

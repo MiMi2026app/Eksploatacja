@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>System Zarządzania Obiektami i Kosztami</title>
+
+  <!-- Biblioteka SheetJS do obsługi plików .xlsx (Eksport i Import) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- WYBÓR / ZMIANA FIRMY (PRZENIESIONE PONAD GÓRNY PASEK NAWIGACYJNY) -->
+  <div id="company-selection-bar" class="sticky-company-bar" style="display: none;">
+    <div class="company-bar-inner">
+      <div style="display: flex; align-items: center; gap: 12px; flex: 1; max-width: 500px;">
+        <span style="font-size: 13px; font-weight: 700; color: var(--oneui-text-sub); text-transform: uppercase; white-space: nowrap;">Aktywny Podmiot:</span>
+        <select id="current-company" style="margin-top: 0; padding: 8px 12px; background: #ffffff;">
+          <option value="">-- Wybierz Firmę --</option>
+        </select>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <button class="btn btn-secondary" style="padding: 8px 14px; font-size: 12px;" onclick="openModal('modal-company')">+ Dodaj nową firmę</button>
+        <button id="change-company-btn" class="btn btn-secondary" style="padding: 8px 14px; font-size: 12px; display: none;" onclick="changeCompany()">🔄 Zamknij firmę</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STAŁA NAWIGACJA GÓRNA (zakładki) -->
+  <div id="navigation-bar" class="sticky-nav-container" style="display: none;">
+    <div class="nav-container-inner">
+      <div id="navigation-tabs" class="nav-tabs">
+        <button id="tab-btn-properties" class="tab-btn" onclick="switchTab('properties')">🏢 Obiekty</button>
+        <button id="tab-btn-contractors" class="tab-btn" onclick="switchTab('contractors')">🤝 Kontrahenci</button>
+        <button id="tab-btn-reports" class="tab-btn" onclick="switchTab('reports')">📊 Raporty</button>
+        <button id="tab-btn-import-export" class="tab-btn" onclick="switchTab('import-export')">📁 Import / Export</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <header class="oneui-header">
+      <h1>Ewidencja Obiektów</h1>
+      <p>Zarządzaj budynkami, przeglądami i rejestrem kosztów w jednym miejscu</p>
+    </header>
+
+    <!-- Karta powitalna wyboru firmy (widoczna, gdy brak wybranego podmiotu) -->
+    <section id="company-selection-card" class="card company-card">
+      <h2 style="margin-top: 0; font-size: 20px;">Wybierz lub dodaj podmiot</h2>
+      <p style="color: var(--oneui-text-sub); font-size: 14px; margin-bottom: 16px;">Aby rozpocząć pracę z aplikacją, wybierz istniejącą firmę z listy rozwijanej na górze lub dodaj nową poniżej.</p>
+      
+      <form id="company-form-main" style="display: flex; gap: 12px; align-items: flex-end;">
+        <div style="flex: 1;">
+          <label>Nazwa nowego podmiotu</label>
+          <input type="text" id="company-name-main" placeholder="Wpisz nazwę firmy..." required style="margin-top: 6px;">
+        </div>
+        <button type="submit" class="btn" style="height: 47px;">Dodaj i Aktywuj</button>
+      </form>
+    </section>
+
+    <!-- Komunikat braku wybranej firmy -->
+    <div id="no-company-warning" class="card" style="text-align: center; color: var(--oneui-text-sub); padding: 40px 20px;">
+      <p style="margin: 0; font-size: 16px;">Wybierz firmę z paska u góry ekranu, aby uzyskać dostęp do modułów.</p>
+    </div>
+
+    <!-- WIDOK OBIEKTÓW -->
+    <div id="properties-view" style="display: none;">
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+          <h2 style="margin: 0; font-size: 20px;">Budynki i Obiekty</h2>
+          <button class="btn" onclick="openModal('modal-property')">+ Dodaj Obiekt</button>
+        </div>
+        
+        <!-- Wyszukiwarki dla Obiektów -->
+        <div class="form-row" style="margin-bottom: 20px;">
+          <div>
+            <label>Szukaj wg Nazwy Obiektu</label>
+            <input type="text" id="search-prop-name" placeholder="Zacznij pisać nazwę..." list="dl-prop-names">
+            <datalist id="dl-prop-names"></datalist>
+          </div>
+          <div>
+            <label>Szukaj wg Miejscowości</label>
+            <input type="text" id="search-prop-city" placeholder="Zacznij pisać miejscowość..." list="dl-prop-cities">
+            <datalist id="dl-prop-cities"></datalist>
+          </div>
+        </div>
+
+        <div id="property-grid" class="grid"></div>
+      </div>
+    </div>
+
+    <!-- WIDOK KONTRAHENTÓW -->
+    <div id="contractors-view" style="display: none;">
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+          <h2 style="margin: 0; font-size: 20px;">Baza Kontrahentów</h2>
+          <button class="btn" onclick="openModal('modal-contractor')">+ Dodaj Kontrahenta</button>
+        </div>
+
+        <!-- Wyszukiwarki dla Kontrahentów -->
+        <div class="form-row" style="margin-bottom: 20px;">
+          <div>
+            <label>Szukaj wg Nazwy Kontrahenta</label>
+            <input type="text" id="search-ctr-name" placeholder="Zacznij pisać nazwę..." list="dl-ctr-names">
+            <datalist id="dl-ctr-names"></datalist>
+          </div>
+          <div>
+            <label>Szukaj wg NIP</label>
+            <input type="text" id="search-ctr-nip" placeholder="Zacznij pisać NIP..." list="dl-ctr-nips">
+            <datalist id="dl-ctr-nips"></datalist>
+          </div>
+        </div>
+
+        <ul id="contractor-list"></ul>
+      </div>
+    </div>
+
+    <!-- WIDOK SZCZEGÓŁÓW OBIEKTU -->
+    <div id="property-view" style="display: none;">
+      <button class="btn btn-secondary" style="margin-bottom: 20px;" onclick="closePropertyCard()">← Lista obiektów</button>
+
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+          <h2 id="current-prop-title" style="margin: 0; font-size: 24px;">Karta Obiektu</h2>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn btn-secondary" onclick="openModal('modal-edit-details')">✏️ Edytuj Metrykę</button>
+            <button class="btn btn-success" onclick="exportCurrentPropertyToExcel()">📥 Eksport Kosztów</button>
+          </div>
+        </div>
+        
+        <hr style="border: none; border-top: 1px solid var(--oneui-border); margin: 20px 0;">
+
+        <!-- Metryka podsumowująca -->
+        <div id="property-summary-view" class="summary-grid"></div>
+
+        <!-- Przeglądy -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin: 30px 0 16px 0;">
+          <h3 style="margin: 0; font-size: 18px;">📋 Przeglądy Techniczne i Decyzje</h3>
+          <button class="btn" onclick="openModal('modal-inspection')">+ Dodaj Przegląd</button>
+        </div>
+        <ul id="inspection-list" style="background: #f8fafc; border-radius: var(--oneui-radius-md);"></ul>
+
+        <!-- Koszty i Faktury -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin: 35px 0 16px 0;">
+          <h3 style="margin: 0; font-size: 18px;">💰 Rejestr Faktur i Kosztów Eksploatacji</h3>
+          <button class="btn btn-success" onclick="openModal('modal-invoice')">+ Zarejestruj Koszt</button>
+        </div>
+        <ul id="invoice-list" style="background: #f8fafc; border-radius: var(--oneui-radius-md);"></ul>
+      </div>
+    </div>
+
+    <!-- WIDOK RAPORTÓW -->
+    <div id="reports-view" style="display: none;">
+      <div class="card">
+        <h2 style="margin-top: 0;">📊 Generator Raportów Excel</h2>
+        <p style="color: var(--oneui-text-sub);">Skonfiguruj kryteria filtrowania, aby wygenerować kompleksowy arkusz .xlsx</p>
+        <hr style="border: none; border-top: 1px solid var(--oneui-border); margin: 20px 0;">
+
+        <div class="form-row">
+          <div>
+            <label>Filtruj Obiekt</label>
+            <select id="exp-property"></select>
+          </div>
+          <div>
+            <label>Filtruj Kontrahenta</label>
+            <select id="exp-contractor"></select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label>Filtruj Rok</label>
+            <select id="exp-year">
+              <option value="">-- Wszystkie lata --</option>
+              <option value="2024">2024</option>
+              <option value="2025">2025</option>
+              <option value="2026">2026</option>
+              <option value="2027">2027</option>
+            </select>
+          </div>
+          <div>
+            <label>Kategoria / Media</label>
+            <select id="exp-media">
+              <option value="">-- Wszystkie kategorie --</option>
+              <option value="Prąd">Prąd</option>
+              <option value="Gaz">Gaz</option>
+              <option value="Woda/Ścieki">Woda/Ścieki</option>
+              <option value="Ciepło / CO">Ciepło / CO</option>
+              <option value="Serwis / Naprawy">Serwis / Naprawy</option>
+              <option value="Przegląd Techniczny">Przegląd Techniczny</option>
+              <option value="Inne">Inne</option>
+            </select>
+          </div>
+        </div>
+
+        <button class="btn btn-success" style="margin-top: 24px; width: 100%; padding: 14px;" onclick="exportFilteredInvoicesToExcel()">📥 Pobierz Raport (.xlsx)</button>
+      </div>
+
+      <!-- Zintegrowany Rejestr Faktur i Kosztów Eksploatacji dla Firmy -->
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+          <div>
+            <h2 style="margin: 0; font-size: 20px;">💰 Rejestr Faktur i Kosztów Eksploatacji (Podmiot)</h2>
+            <p style="color: var(--oneui-text-sub); margin: 4px 0 0 0; font-size: 13px;">Wszystkie koszty zarejestrowane w ramach aktywnej firmy</p>
+          </div>
+        </div>
+        <hr style="border: none; border-top: 1px solid var(--oneui-border); margin: 16px 0;">
+        <ul id="company-invoice-list" style="background: #f8fafc; border-radius: var(--oneui-radius-md);"></ul>
+      </div>
+    </div>
+
+    <!-- WIDOK IMPORT / EXPORT -->
+    <div id="import-export-view" style="display: none;">
+      <div class="card" style="border-left: 5px solid var(--oneui-primary);">
+        <h2 style="margin-top: 0;">📤 Import Danych z Pliku Excel</h2>
+        <p style="color: var(--oneui-text-sub);">
+          Wybierz plik Excela (<code>.xlsx</code> lub <code>.xls</code>), aby automatycznie zaimportować dane i uzupełnić lokalną bazę danych.
+        </p>
+        <hr style="border: none; border-top: 1px solid var(--oneui-border); margin: 20px 0;">
+
+        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+          <input type="file" id="excel-file-input" accept=".xlsx, .xls" style="flex: 1;" />
+          <button class="btn" onclick="importExcelData()">Wczytaj i Scal Dane</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE -->
+
+  <!-- Modal Dodawania Firmy (z paska górnego) -->
+  <div id="modal-company" class="modal">
+    <div class="modal-content">
+      <h3>Dodaj nowy podmiot (firmę)</h3>
+      <form id="company-form-modal">
+        <label>Nazwa firmy / podmiotu</label>
+        <input type="text" id="company-name-modal" placeholder="np. Rejonowe Pogotowie Ratunkowe" required>
+        <div style="margin-top: 24px; text-align: right; display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-company')">Anuluj</button>
+          <button type="submit" class="btn">Dodaj Podmiot</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Dodawania Obiektu -->
+  <div id="modal-property" class="modal">
+    <div class="modal-content">
+      <h3>Dodaj nowy obiekt</h3>
+      <form id="property-form">
+        <label>Nazwa obiektu / budynku</label>
+        <input type="text" id="prop-name" placeholder="np. Centrala - Budynek Główny" required>
+        <div style="margin-top: 24px; text-align: right; display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-property')">Anuluj</button>
+          <button type="submit" class="btn">Zapisz Obiekt</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Dodawania Kontrahenta -->
+  <div id="modal-contractor" class="modal">
+    <div class="modal-content">
+      <h3>Dodaj kontrahenta</h3>
+      <form id="contractor-form">
+        <label>Nazwa Firmy / Dostawcy</label>
+        <input type="text" id="ctr-name" required>
+        <div class="form-row">
+          <div>
+            <label>NIP</label>
+            <input type="text" id="ctr-nip">
+          </div>
+          <div>
+            <label>Nr Umowy</label>
+            <input type="text" id="ctr-contract-num">
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Adres</label>
+            <input type="text" id="ctr-address">
+          </div>
+          <div>
+            <label>Kontakt (Tel/Email)</label>
+            <input type="text" id="ctr-contact">
+          </div>
+        </div>
+        <label>Data Umowy</label>
+        <input type="date" id="ctr-contract-date">
+        <label>Uwagi</label>
+        <textarea id="ctr-notes" rows="2"></textarea>
+        <div style="margin-top: 24px; text-align: right; display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-contractor')">Anuluj</button>
+          <button type="submit" class="btn">Zapisz Kontrahenta</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Edycji Kontrahenta -->
+  <div id="modal-edit-contractor" class="modal">
+    <div class="modal-content">
+      <h3>Edycja kontrahenta</h3>
+      <form id="contractor-edit-form">
+        <label>Nazwa Firmy / Dostawcy</label>
+        <input type="text" id="edit-ctr-name" required>
+        <div class="form-row">
+          <div>
+            <label>NIP</label>
+            <input type="text" id="edit-ctr-nip">
+          </div>
+          <div>
+            <label>Nr Umowy</label>
+            <input type="text" id="edit-ctr-contract-num">
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Adres</label>
+            <input type="text" id="edit-ctr-address">
+          </div>
+          <div>
+            <label>Kontakt (Tel/Email)</label>
+            <input type="text" id="edit-ctr-contact">
+          </div>
+        </div>
+        <label>Data Umowy</label>
+        <input type="date" id="edit-ctr-contract-date">
+        <label>Uwagi</label>
+        <textarea id="edit-ctr-notes" rows="2"></textarea>
+        <div style="margin-top: 24px; text-align: right; display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-edit-contractor')">Anuluj</button>
+          <button type="submit" class="btn">Zapisz Zmiany</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Edycji Metryki Obiektu -->
+  <div id="modal-edit-details" class="modal">
+    <div class="modal-content">
+      <h3>Edycja metryki obiektu</h3>
+      <form id="property-details-form">
+        <div class="form-row">
+          <div>
+            <label>Kod pocztowy</label>
+            <input type="text" id="detail-zip">
+          </div>
+          <div>
+            <label>Miejscowość</label>
+            <input type="text" id="detail-city">
+          </div>
+        </div>
+        <label>Adres (Ulica, numer)</label>
+        <input type="text" id="detail-address">
+
+        <div class="form-row">
+          <div>
+            <label>Typ obiektu</label>
+            <input type="text" id="detail-type" placeholder="np. Biurowy, Warsztat">
+          </div>
+          <div>
+            <label>Stan techniczny</label>
+            <select id="detail-condition">
+              <option value="Bardzo dobry">Bardzo dobry</option>
+              <option value="Dobry">Dobry</option>
+              <option value="Dostateczny">Dostateczny</option>
+              <option value="Do remontu">Do remontu</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label>Pow. budynku (m²)</label>
+            <input type="number" step="0.01" id="detail-building-area">
+          </div>
+          <div>
+            <label>Pow. działki (m²)</label>
+            <input type="number" step="0.01" id="detail-land-area">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label>Nr Działki</label>
+            <input type="text" id="detail-plot-num">
+          </div>
+          <div>
+            <label>Księga Wieczysta (KW)</label>
+            <input type="text" id="detail-kw">
+          </div>
+        </div>
+
+        <label>Książka Obiektu Budowlanego (KOB)</label>
+        <input type="text" id="detail-kob">
+
+        <div class="form-row">
+          <div>
+            <label>Osoba kontaktowa</label>
+            <input type="text" id="detail-contact-person">
+          </div>
+          <div>
+            <label>Telefon kontaktowy</label>
+            <input type="text" id="detail-contact-phone">
+          </div>
+        </div>
+        <label>Email kontaktowy</label>
+        <input type="email" id="detail-contact-email">
+
+        <label>Uwagi</label>
+        <textarea id="detail-notes" rows="2"></textarea>
+
+        <div style="margin-top: 24px; text-align: right; display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-edit-details')">Anuluj</button>
+          <button type="submit" class="btn">Zapisz Zmiany</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Dodawania Faktury -->
+  <div id="modal-invoice" class="modal">
+    <div class="modal-content">
+      <h3>Rejestracja Kosztu / Faktury</h3>
+      <form id="invoice-form">
+        <div class="form-row">
+          <div>
+            <label>Kontrahent</label>
+            <select id="inv-contractor"></select>
+          </div>
+          <div>
+            <label>Nr Dokumentu</label>
+            <input type="text" id="inv-doc-num" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label>Data Wystawienia</label>
+            <input type="date" id="inv-date-issue" required>
+          </div>
+          <div>
+            <label>Rok Rozliczeniowy</label>
+            <input type="number" id="inv-year" min="2000" max="2100" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label>Wartość Netto (zł)</label>
+            <input type="number" step="0.01" id="inv-netto" required>
+          </div>
+          <div>
+            <label>Wartość Brutto (zł)</label>
+            <input type="number" step="0.01" id="inv-brutto" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label>Kategoria / Media</label>
+            <select id="inv-media-type">
+              <option value="Prąd">Prąd</option>
+              <option value="Gaz">Gaz</option>
+              <option value="Woda/Ścieki">Woda/Ścieki</option>
+              <option value="Ciepło / CO">Ciepło / CO</option>
+              <option value="Serwis / Naprawy">Serwis / Naprawy</option>
+              <option value="Przegląd Techniczny">Przegląd Techniczny</option>
+              <option value="Inne">Inne</option>
+            </select>
+          </div>
+          <div>
+            <label>Zużycie / Ilość</label>
+            <input type="text" id="inv-media-qty">
+          </div>
+        </div>
+
+        <label for="inv-cost-split">Podział / Klucz Narzutowy</label>
+        <select id="inv-cost-split" required>
+          <option value="">-- Wybierz podział kosztów --</option>
+          <option value="1/3 STS Dąbrowa, 2/3 SPR Dąbrowa">1. 1/3 STS Dąbrowa, 2/3 SPR Dąbrowa</option>
+          <option value="1/3 STS Zawiercie, 2/3 SPR Zawiercie">2. 1/3 STS Zawiercie, 2/3 SPR Zawiercie</option>
+          <option value="30% ADM, 70% SPR Sosnowiec">3. 30% ADM, 70% SPR Sosnowiec</option>
+          <option value="Połową kwoty należy obciążyć PSP w Będzinie">4. Połową kwoty należy obciążyć PSP w Będzinie</option>
+        </select>
+
+        <label>Opis Pozycji</label>
+        <input type="text" id="inv-description">
+
+        <div class="form-row">
+          <div>
+            <label>Data Opisu</label>
+            <input type="date" id="inv-desc-date">
+          </div>
+          <div>
+            <label>Numer KSeF</label>
+            <input type="text" id="inv-ksef">
+          </div>
+        </div>
+
+        <label>Uwagi</label>
+        <textarea id="inv-notes" rows="2"></textarea>
+
+        <div style="margin-top: 24px; text-align: right; display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-invoice')">Anuluj</button>
+          <button type="submit" class="btn btn-success">Zapisz Koszt</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Dodawania Przeglądu -->
+  <div id="modal-inspection" class="modal">
+    <div class="modal-content">
+      <h3>Planowanie Przeglądu</h3>
+      <form id="inspection-form">
+        <label>Rodzaj Przeglądu</label>
+        <select id="insp-type">
+          <option value="Przegląd 5-letni ogólnobudowlany">Przegląd 5-letni ogólnobudowlany</option>
+          <option value="Przegląd 1-roczny ogólnobudowlany">Przegląd 1-roczny ogólnobudowlany</option>
+          <option value="Przegląd instalacji gazowej">Przegląd instalacji gazowej</option>
+          <option value="Przegląd przewodów kominowych">Przegląd przewodów kominowych</option>
+          <option value="Przegląd instalacji elektrycznej i odgromowej">Przegląd instalacji elektrycznej i odgromowej</option>
+          <option value="Przegląd p.poż. / gaśnic">Przegląd p.poż. / gaśnic</option>
+          <option value="Przegląd windy / UDT">Przegląd windy / UDT</option>
+          <option value="Inny">Inny</option>
+        </select>
+
+        <label>Termin Przeglądu</label>
+        <input type="date" id="insp-date" required>
+
+        <label>Notatka / Opis przeglądu</label>
+        <textarea id="insp-note" rows="3" placeholder="Wpisz dodatkowe uwagi, zakres lub wykonawcę..."></textarea>
+
+        <div style="margin-top: 24px; text-align: right; display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-inspection')">Anuluj</button>
+          <button type="submit" class="btn">Zapisz Przegląd</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="index.js"></script>
+</body>
+</html>
